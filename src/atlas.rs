@@ -192,7 +192,7 @@ impl AtlasDocument {
             let end_of_row = row * old_width + old_width;
             self.pixels.splice(
                 end_of_row..end_of_row,
-                std::iter::repeat(transparent()).take(tile_size),
+                std::iter::repeat_n(transparent(), tile_size),
             );
         }
 
@@ -249,7 +249,9 @@ impl AtlasDocument {
 
     /// Inverse of [`Self::to_rgba8`].
     pub fn pixels_from_rgba8(data: &[u8]) -> Vec<Srgba> {
-        data.chunks_exact(4)
+        data.as_chunks::<4>()
+            .0
+            .iter()
             .map(|px| {
                 Srgba::new(
                     px[0] as f32 / 255.0,
