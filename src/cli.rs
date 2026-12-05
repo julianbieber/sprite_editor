@@ -214,7 +214,10 @@ mod tests {
         assert_eq!(options.tile_size, 16);
         assert_eq!(options.pixel_scale, 8.0);
         assert_eq!(options.script.as_deref(), Some("paint 0,0"));
-        assert_eq!(options.screenshot_path, Some(PathBuf::from("/tmp/shot.png")));
+        assert_eq!(
+            options.screenshot_path,
+            Some(PathBuf::from("/tmp/shot.png"))
+        );
         assert_eq!(options.settle_frames, 9);
         assert_eq!(options.warmup_frames, 11);
     }
@@ -232,7 +235,10 @@ mod tests {
 
     #[test]
     fn a_zero_tile_size_is_refused() {
-        assert_eq!(parse_args(&["--tile-size", "0"]).tile_size, DEFAULT_TILE_SIZE);
+        assert_eq!(
+            parse_args(&["--tile-size", "0"]).tile_size,
+            DEFAULT_TILE_SIZE
+        );
     }
 
     #[test]

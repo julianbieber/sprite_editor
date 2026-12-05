@@ -173,7 +173,10 @@ impl Palette {
     /// sidecar via [`PaletteData::to_palette`].
     #[allow(dead_code)]
     pub fn with_colors(colors: Vec<Srgba>) -> Self {
-        Self { colors, selected: 0 }
+        Self {
+            colors,
+            selected: 0,
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -337,7 +340,10 @@ mod tests {
         assert!(palette.select(3));
         assert_eq!(palette.selected, 3);
         assert!(!palette.select(999));
-        assert_eq!(palette.selected, 3, "a bad index must not move the selection");
+        assert_eq!(
+            palette.selected, 3,
+            "a bad index must not move the selection"
+        );
     }
 
     #[test]

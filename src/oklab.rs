@@ -143,7 +143,12 @@ fn fits_in_srgb(color: Oklaba) -> bool {
 
 /// `color` with its chroma scaled toward the neutral axis, keeping lightness.
 fn with_chroma_scale(color: Oklaba, scale: f32) -> Oklaba {
-    Oklaba::new(color.lightness, color.a * scale, color.b * scale, color.alpha)
+    Oklaba::new(
+        color.lightness,
+        color.a * scale,
+        color.b * scale,
+        color.alpha,
+    )
 }
 
 /// Oklab covers more than sRGB can show, so a swept value can land outside the
@@ -370,7 +375,10 @@ impl RampField {
         let value = value.clamp(min, max);
         match self {
             Self::Fixed(axis) => ramp.with_value(axis, value),
-            Self::From => OklabRamp { from: value, ..ramp },
+            Self::From => OklabRamp {
+                from: value,
+                ..ramp
+            },
             Self::To => OklabRamp { to: value, ..ramp },
             Self::Steps => OklabRamp {
                 steps: value.round() as usize,
@@ -633,7 +641,12 @@ mod tests {
     fn a_fixed_value_is_clamped_to_its_axis_limits() {
         let ramp = lightness_ramp(5).with_value(OklabAxis::A, 99.0);
         assert_eq!(ramp.a, OKLAB_AB_LIMIT);
-        assert_eq!(lightness_ramp(5).with_value(OklabAxis::Lightness, -1.0).lightness, 0.0);
+        assert_eq!(
+            lightness_ramp(5)
+                .with_value(OklabAxis::Lightness, -1.0)
+                .lightness,
+            0.0
+        );
     }
 
     #[test]

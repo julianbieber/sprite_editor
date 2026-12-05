@@ -35,6 +35,7 @@
 //! whenever the thing it is editing changes shape — the mode, the ramp, or the
 //! ramp's axis, since which two values are fixed decides which sliders exist.
 
+use bevy::ecs::system::IntoObserverSystem;
 use bevy::feathers::controls::{
     ButtonVariant, ColorChannel, FeathersButton, FeathersColorSlider, FeathersSlider,
     SliderBaseColor,
@@ -44,7 +45,6 @@ use bevy::feathers::display::label_small;
 use bevy::feathers::focus::FocusIndicator;
 use bevy::feathers::theme::{SemanticToken, ThemeBackgroundColor, ThemeToken, UiTheme};
 use bevy::feathers::FeathersPlugins;
-use bevy::ecs::system::IntoObserverSystem;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::FontSize;
@@ -101,7 +101,6 @@ pub struct PaletteEditor;
 #[derive(Component)]
 pub struct ModeBar;
 
-
 /// One of the four channel sliders under the swatches.
 // No `Debug`: Feathers' `ColorChannel` does not derive it.
 #[derive(Component, Clone, Copy)]
@@ -145,7 +144,10 @@ const STATUS_STRIP_Z: i32 = 1;
 enum EditorShape {
     /// The RGBA sliders and the colour buttons.
     Manual,
-    Generated { ramp: usize, axis: OklabAxis },
+    Generated {
+        ramp: usize,
+        axis: OklabAxis,
+    },
 }
 
 /// Which editor `build_chrome` or the last rebuild left standing.
@@ -189,7 +191,10 @@ fn editor_shape(palette: &Palette, mode: &PaletteMode, ramps: &OklabRamps) -> Ed
     let ramp = ramps.ramp_of(palette.selected);
     EditorShape::Generated {
         ramp,
-        axis: ramps.get(ramp).map(|r| r.axis).unwrap_or(OklabAxis::Lightness),
+        axis: ramps
+            .get(ramp)
+            .map(|r| r.axis)
+            .unwrap_or(OklabAxis::Lightness),
     }
 }
 
@@ -233,7 +238,11 @@ impl Plugin for UiChromePlugin {
                     // the same entity panics — which is exactly what a mode
                     // switch would do, since it retunes the sliders it is about
                     // to replace.
-                    (sync_channel_sliders, sync_ramp_sliders, mark_selected_swatch),
+                    (
+                        sync_channel_sliders,
+                        sync_ramp_sliders,
+                        mark_selected_swatch,
+                    ),
                     // The theme has to carry the new colours before any swatch
                     // that reads a token is spawned.
                     (sync_palette_theme, rebuild_swatches, rebuild_palette_editor).chain(),
@@ -283,7 +292,10 @@ fn channel_value(color: Srgba, channel: ColorChannel) -> f32 {
 fn with_channel(color: Srgba, channel: ColorChannel, value: f32) -> Srgba {
     let value = value.clamp(0.0, 1.0);
     match channel {
-        ColorChannel::Red => Srgba { red: value, ..color },
+        ColorChannel::Red => Srgba {
+            red: value,
+            ..color
+        },
         ColorChannel::Green => Srgba {
             green: value,
             ..color
@@ -335,7 +347,12 @@ fn write_palette_tokens(palette: &Palette, theme: &mut UiTheme) {
     }
 
     let mut index = palette.len();
-    while theme.0.token_assignments.remove(&palette_token(index)).is_some() {
+    while theme
+        .0
+        .token_assignments
+        .remove(&palette_token(index))
+        .is_some()
+    {
         theme.0.semantic_base.remove(&palette_semantic_token(index));
         index += 1;
     }
@@ -549,10 +566,18 @@ fn build_color_editor(commands: &mut Commands, editor: Entity, selected: Srgba) 
     // Reorder first, then grow and shrink: the two arrows move the entry the
     // sliders below are editing, so they belong next to it.
     commands
-        .spawn_scene(editor_button("<", ButtonVariant::Normal, on_move_left_clicked))
+        .spawn_scene(editor_button(
+            "<",
+            ButtonVariant::Normal,
+            on_move_left_clicked,
+        ))
         .insert(ChildOf(buttons));
     commands
-        .spawn_scene(editor_button(">", ButtonVariant::Normal, on_move_right_clicked))
+        .spawn_scene(editor_button(
+            ">",
+            ButtonVariant::Normal,
+            on_move_right_clicked,
+        ))
         .insert(ChildOf(buttons));
     commands
         .spawn_scene(editor_button("+", ButtonVariant::Normal, on_add_clicked))
@@ -597,7 +622,11 @@ fn build_ramp_editor(commands: &mut Commands, editor: Entity, ramp: &OklabRamp) 
 
     let ramps = button_row(commands, editor);
     commands
-        .spawn_scene(editor_button("+", ButtonVariant::Normal, on_add_ramp_clicked))
+        .spawn_scene(editor_button(
+            "+",
+            ButtonVariant::Normal,
+            on_add_ramp_clicked,
+        ))
         .insert(ChildOf(ramps));
     commands
         .spawn_scene(editor_button(
@@ -689,10 +718,7 @@ fn on_move_right_clicked(
     });
 }
 
-fn on_add_clicked(
-    _activate: On<Activate>,
-    mut requests: MessageWriter<AddPaletteColorRequested>,
-) {
+fn on_add_clicked(_activate: On<Activate>, mut requests: MessageWriter<AddPaletteColorRequested>) {
     requests.write(AddPaletteColorRequested {
         color: NEW_PALETTE_COLOR,
     });
@@ -971,7 +997,12 @@ fn rebuild_palette_editor(
 fn sync_channel_sliders(
     mut commands: Commands,
     palette: Res<Palette>,
-    mut sliders: Query<(Entity, &PaletteChannelSlider, &SliderValue, &mut SliderBaseColor)>,
+    mut sliders: Query<(
+        Entity,
+        &PaletteChannelSlider,
+        &SliderValue,
+        &mut SliderBaseColor,
+    )>,
 ) {
     if !palette.is_changed() {
         return;
@@ -1282,8 +1313,7 @@ mod tests {
         let seen: Vec<(usize, usize)> = moves.read().map(|m| (m.from, m.to)).collect();
         recorded.moves.extend(seen);
         recorded.modes += modes.read().count();
-        let seen: Vec<(usize, OklabRamp)> =
-            ramp_sets.read().map(|m| (m.index, m.ramp)).collect();
+        let seen: Vec<(usize, OklabRamp)> = ramp_sets.read().map(|m| (m.index, m.ramp)).collect();
         recorded.ramp_sets.extend(seen);
         recorded.ramp_adds += ramp_adds.read().count();
         let seen: Vec<usize> = ramp_removes.read().map(|m| m.index).collect();
@@ -1350,7 +1380,10 @@ mod tests {
         app.world_mut().trigger(Activate { entity: button });
         app.update();
 
-        assert_eq!(app.world().resource::<Recorded>().adds, vec![NEW_PALETTE_COLOR]);
+        assert_eq!(
+            app.world().resource::<Recorded>().adds,
+            vec![NEW_PALETTE_COLOR]
+        );
         assert_eq!(
             NEW_PALETTE_COLOR.alpha, 1.0,
             "appending a transparent colour would look like nothing happened"
@@ -1362,7 +1395,11 @@ mod tests {
         let mut app = widget_app(Palette::with_colors(vec![RED, GREEN, RED]));
         app.world_mut().resource_mut::<Palette>().select(2);
 
-        let button = app.world_mut().spawn_empty().observe(on_remove_clicked).id();
+        let button = app
+            .world_mut()
+            .spawn_empty()
+            .observe(on_remove_clicked)
+            .id();
         app.world_mut().trigger(Activate { entity: button });
         app.update();
 
@@ -1390,7 +1427,10 @@ mod tests {
         app.world_mut().trigger(Activate { entity: right });
         app.update();
 
-        assert_eq!(app.world().resource::<Recorded>().moves, vec![(1, 0), (1, 2)]);
+        assert_eq!(
+            app.world().resource::<Recorded>().moves,
+            vec![(1, 0), (1, 2)]
+        );
     }
 
     /// The arrows clamp instead of disabling themselves, so the ends ask to move
@@ -1417,7 +1457,10 @@ mod tests {
         app.world_mut().trigger(Activate { entity: right });
         app.update();
 
-        assert_eq!(app.world().resource::<Recorded>().moves, vec![(0, 0), (1, 1)]);
+        assert_eq!(
+            app.world().resource::<Recorded>().moves,
+            vec![(0, 0), (1, 1)]
+        );
     }
 
     // ------------------------------------------------------------------------
@@ -1499,7 +1542,11 @@ mod tests {
     #[test]
     fn the_ramp_buttons_add_and_remove() {
         let mut app = generated_widget_app();
-        let add = app.world_mut().spawn_empty().observe(on_add_ramp_clicked).id();
+        let add = app
+            .world_mut()
+            .spawn_empty()
+            .observe(on_add_ramp_clicked)
+            .id();
         let remove = app
             .world_mut()
             .spawn_empty()

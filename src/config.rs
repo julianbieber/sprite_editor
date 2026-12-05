@@ -267,8 +267,14 @@ mod tests {
 
     #[test]
     fn six_digit_hex_is_opaque() {
-        assert_eq!(hex_to_color("#00ff00").unwrap(), Srgba::new(0.0, 1.0, 0.0, 1.0));
-        assert_eq!(hex_to_color("00ff00").unwrap(), Srgba::new(0.0, 1.0, 0.0, 1.0));
+        assert_eq!(
+            hex_to_color("#00ff00").unwrap(),
+            Srgba::new(0.0, 1.0, 0.0, 1.0)
+        );
+        assert_eq!(
+            hex_to_color("00ff00").unwrap(),
+            Srgba::new(0.0, 1.0, 0.0, 1.0)
+        );
     }
 
     #[test]

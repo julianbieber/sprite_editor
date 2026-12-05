@@ -394,7 +394,10 @@ mod tests {
         doc.set_pixel_at(3, 1, BLUE);
 
         let bytes = doc.to_rgba8();
-        assert_eq!(bytes.len() as u32, doc.width_in_pixels() * doc.height_in_pixels() * 4);
+        assert_eq!(
+            bytes.len() as u32,
+            doc.width_in_pixels() * doc.height_in_pixels() * 4
+        );
         // First pixel is red, and it is the first four bytes.
         assert_eq!(&bytes[0..4], &[255, 0, 0, 255]);
 

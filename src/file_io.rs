@@ -210,7 +210,10 @@ pub fn save_project(
     buffer.save(png_path(base))?;
 
     let metadata = AtlasMetadata::describe(document, palette, mode, ramps);
-    fs::write(metadata_path(base), serde_json::to_string_pretty(&metadata)?)?;
+    fs::write(
+        metadata_path(base),
+        serde_json::to_string_pretty(&metadata)?,
+    )?;
 
     Ok(())
 }
@@ -225,7 +228,11 @@ pub fn save_project(
 /// Only the selection is carried across, clamped like any other.
 fn restore_palettes(metadata: Option<&AtlasMetadata>) -> (Palette, PaletteMode, OklabRamps) {
     let Some(metadata) = metadata else {
-        return (Palette::new(), PaletteMode::default(), OklabRamps::default());
+        return (
+            Palette::new(),
+            PaletteMode::default(),
+            OklabRamps::default(),
+        );
     };
 
     let live = metadata.palette.to_palette();
@@ -257,10 +264,7 @@ fn restore_palettes(metadata: Option<&AtlasMetadata>) -> (Palette, PaletteMode, 
 
 /// Reads a document. The sidecar is optional — a bare PNG loads with the
 /// fallback tile size and the built-in palette.
-pub fn load_project(
-    base: &Path,
-    fallback_tile_size: u32,
-) -> Result<LoadedProject, FileError> {
+pub fn load_project(base: &Path, fallback_tile_size: u32) -> Result<LoadedProject, FileError> {
     let png = png_path(base);
     if !png.exists() {
         return Err(FileError::NotFound(png));
@@ -297,13 +301,9 @@ pub fn load_project(
     }
 
     let pixels = AtlasDocument::pixels_from_rgba8(decoded.as_raw());
-    let document = AtlasDocument::from_pixels(
-        tile_size,
-        width / tile_size,
-        height / tile_size,
-        pixels,
-    )
-    .map_err(FileError::InvalidFormat)?;
+    let document =
+        AtlasDocument::from_pixels(tile_size, width / tile_size, height / tile_size, pixels)
+            .map_err(FileError::InvalidFormat)?;
 
     let (palette, mode, ramps) = restore_palettes(metadata.as_ref());
 
@@ -739,7 +739,11 @@ mod tests {
         let loaded = load_project(&base, 8).unwrap();
         assert_eq!(loaded.ramps.step_counts()[0], 2);
         assert_eq!(loaded.palette.len(), loaded.ramps.colors().len());
-        assert_ne!(loaded.palette.len(), stale, "the stale colours must not win");
+        assert_ne!(
+            loaded.palette.len(),
+            stale,
+            "the stale colours must not win"
+        );
     }
 
     /// A sidecar is plain JSON and can be edited into nonsense. It has to come
@@ -771,7 +775,11 @@ mod tests {
         let first = loaded.ramps.get(0).unwrap();
         assert_eq!(first.steps, OKLAB_MAX_STEPS);
         assert_eq!(first.a, OKLAB_AB_LIMIT);
-        assert_eq!(loaded.ramps.get(1).unwrap().from, 0.0, "clamped to L's range");
+        assert_eq!(
+            loaded.ramps.get(1).unwrap().from,
+            0.0,
+            "clamped to L's range"
+        );
         assert_eq!(loaded.palette.colors, loaded.ramps.colors());
     }
 

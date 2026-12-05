@@ -17,9 +17,7 @@ use bevy::sprite::Anchor;
 
 use crate::atlas::AtlasDocument;
 use crate::canvas_view::{CanvasView, CanvasViewUpdate};
-use crate::config::{
-    CANVAS_LAYER, PIXEL_GRID_COLOR, PIXEL_GRID_MIN_SCALE, TILE_GRID_COLOR,
-};
+use crate::config::{CANVAS_LAYER, PIXEL_GRID_COLOR, PIXEL_GRID_MIN_SCALE, TILE_GRID_COLOR};
 
 // ============================================================================
 // COMPONENTS & RESOURCES
@@ -51,11 +49,7 @@ impl Plugin for CanvasRenderPlugin {
             .add_systems(Startup, (configure_canvas_gizmos, spawn_canvas_sprite))
             .add_systems(
                 Update,
-                (
-                    sync_canvas_texture,
-                    layout_canvas_sprite,
-                    draw_tile_grid,
-                )
+                (sync_canvas_texture, layout_canvas_sprite, draw_tile_grid)
                     .chain()
                     .after(CanvasViewUpdate),
             );
