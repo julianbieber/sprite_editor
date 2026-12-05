@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2021"
 authors = ["jbieber"]
 description = "A Bevy-based editor for sprite atlases with color palette management"
-license = "MIT OR Apache-2.0"
-readme = "AGENTS.md"
+license = "MIT"
+readme = "README.md"
 
 [dependencies]
 # Core engine with Feathers UI (built into Bevy 0.20)
