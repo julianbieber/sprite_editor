@@ -124,7 +124,11 @@ impl Plugin for CanvasViewPlugin {
             .init_resource::<HoveredPixel>()
             .add_systems(
                 Update,
-                (fit_canvas_camera, apply_scroll_requests, track_hovered_pixel)
+                (
+                    fit_canvas_camera,
+                    apply_scroll_requests,
+                    track_hovered_pixel,
+                )
                     .chain()
                     .in_set(CanvasViewUpdate),
             );

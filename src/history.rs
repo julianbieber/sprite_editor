@@ -6,8 +6,8 @@ use bevy::prelude::*;
 use std::collections::VecDeque;
 
 use crate::atlas::AtlasDocument;
-use crate::palette::Palette;
 use crate::config::HISTORY_MAX_DEPTH;
+use crate::palette::Palette;
 
 // ============================================================================
 // ACTION TYPES
@@ -26,33 +26,17 @@ pub enum Action {
     /// Add a tile to the right of the atlas
     AddTile,
     /// Remove a tile from the right of the atlas
-    RemoveTile {
-        pixels: Vec<Srgba>,
-    },
+    RemoveTile { pixels: Vec<Srgba> },
     /// Add a tile with specific pixel data (used for undoing RemoveTile)
-    AddTileWithData {
-        pixels: Vec<Srgba>,
-    },
+    AddTileWithData { pixels: Vec<Srgba> },
     /// Add a color to the palette
-    AddColor {
-        index: usize,
-        color: Srgba,
-    },
+    AddColor { index: usize, color: Srgba },
     /// Add a color at a specific index (used for undoing RemoveColor)
-    AddColorAt {
-        index: usize,
-        color: Srgba,
-    },
+    AddColorAt { index: usize, color: Srgba },
     /// Remove a color from the palette
-    RemoveColor {
-        index: usize,
-        color: Srgba,
-    },
+    RemoveColor { index: usize, color: Srgba },
     /// Reorder colors in the palette
-    ReorderColor {
-        from: usize,
-        to: usize,
-    },
+    ReorderColor { from: usize, to: usize },
     /// Replace a color in the palette
     SetColor {
         index: usize,
@@ -91,9 +75,7 @@ impl Action {
                 old_color: *new_color,
                 new_color: *old_color,
             },
-            Action::AddTile => Action::RemoveTile {
-                pixels: vec![],
-            },
+            Action::AddTile => Action::RemoveTile { pixels: vec![] },
             Action::RemoveTile { pixels } => Action::AddTileWithData {
                 pixels: pixels.clone(),
             },
@@ -252,13 +234,15 @@ impl History {
     // --------------------------------------------------------------------------
 
     /// Apply an action to the editor state
-    pub fn apply_action(&mut self, atlas: &mut AtlasDocument, palette: &mut Palette, action: &Action) {
+    pub fn apply_action(
+        &mut self,
+        atlas: &mut AtlasDocument,
+        palette: &mut Palette,
+        action: &Action,
+    ) {
         match action {
             Action::SetPixel {
-                x,
-                y,
-                new_color,
-                ..
+                x, y, new_color, ..
             } => {
                 atlas.set_pixel_at(*x, *y, *new_color);
             }
@@ -284,9 +268,7 @@ impl History {
                 let _ = palette.reorder_color(*from, *to);
             }
             Action::SetColor {
-                index,
-                new_color,
-                ..
+                index, new_color, ..
             } => {
                 let _ = palette.replace_color(*index, *new_color);
             }
@@ -363,12 +345,7 @@ pub fn record_remove_color(history: &mut History, palette: &mut Palette, index: 
 }
 
 /// Record a color reorder action
-pub fn record_reorder_color(
-    history: &mut History,
-    palette: &mut Palette,
-    from: usize,
-    to: usize,
-) {
+pub fn record_reorder_color(history: &mut History, palette: &mut Palette, from: usize, to: usize) {
     if palette.reorder_color(from, to) {
         history.record(Action::ReorderColor { from, to });
     }

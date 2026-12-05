@@ -292,8 +292,7 @@ mod tests {
                 .press(key);
             app.update();
 
-            let scrolls =
-                std::mem::take(&mut app.world_mut().resource_mut::<Recorded>().scrolls);
+            let scrolls = std::mem::take(&mut app.world_mut().resource_mut::<Recorded>().scrolls);
             assert_eq!(scrolls, vec![want], "{key:?} scrolled the wrong way");
         }
     }

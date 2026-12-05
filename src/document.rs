@@ -466,10 +466,7 @@ fn apply_add_tile(
 // ============================================================================
 
 /// Builds the starting document before anything is loaded from disk.
-pub fn seed_document(
-    mut commands: Commands,
-    options: Res<crate::cli::LaunchOptions>,
-) {
+pub fn seed_document(mut commands: Commands, options: Res<crate::cli::LaunchOptions>) {
     let mut document = AtlasDocument::with_tile_size(options.tile_size);
     // Explicit: a fresh document is entirely transparent.
     document.pixels.fill(transparent());
@@ -516,7 +513,8 @@ mod tests {
     fn painting_writes_the_selected_colour() {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
-        app.world_mut().write_message(PaintPixelRequested { x: 1, y: 2 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 1, y: 2 });
         app.update();
 
         let document = app.world().resource::<AtlasDocument>();
@@ -528,18 +526,24 @@ mod tests {
     #[test]
     fn selecting_then_painting_in_one_frame_uses_the_new_colour() {
         let mut app = test_app();
-        app.world_mut().write_message(SelectColorRequested { index: 1 });
-        app.world_mut().write_message(PaintPixelRequested { x: 0, y: 0 });
+        app.world_mut()
+            .write_message(SelectColorRequested { index: 1 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 0, y: 0 });
         app.update();
 
-        assert_eq!(app.world().resource::<AtlasDocument>().get_pixel_at(0, 0), RED);
+        assert_eq!(
+            app.world().resource::<AtlasDocument>().get_pixel_at(0, 0),
+            RED
+        );
     }
 
     #[test]
     fn a_paint_outside_the_atlas_changes_nothing() {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
-        app.world_mut().write_message(PaintPixelRequested { x: 99, y: 99 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 99, y: 99 });
         app.update();
 
         let document = app.world().resource::<AtlasDocument>();
@@ -551,11 +555,13 @@ mod tests {
     fn repainting_the_same_colour_does_not_bump_the_revision() {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
-        app.world_mut().write_message(PaintPixelRequested { x: 0, y: 0 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 0, y: 0 });
         app.update();
         let after_first = app.world().resource::<AtlasDocument>().revision;
 
-        app.world_mut().write_message(PaintPixelRequested { x: 0, y: 0 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 0, y: 0 });
         app.update();
 
         assert_eq!(
@@ -570,7 +576,8 @@ mod tests {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
         for x in 0..3 {
-            app.world_mut().write_message(PaintPixelRequested { x, y: 0 });
+            app.world_mut()
+                .write_message(PaintPixelRequested { x, y: 0 });
         }
         app.update();
 
@@ -599,7 +606,10 @@ mod tests {
 
         assert_eq!(app.world().resource::<Palette>().get_color(1), Some(BLUE));
         let document = app.world().resource::<AtlasDocument>();
-        assert!(document.unsaved, "a save would now write a different sidecar");
+        assert!(
+            document.unsaved,
+            "a save would now write a different sidecar"
+        );
         assert_eq!(
             document.revision, 0,
             "no pixel moved, so the texture must not be re-uploaded"
@@ -609,12 +619,14 @@ mod tests {
     #[test]
     fn editing_the_selected_colour_changes_what_the_next_paint_writes() {
         let mut app = test_app();
-        app.world_mut().write_message(SelectColorRequested { index: 1 });
+        app.world_mut()
+            .write_message(SelectColorRequested { index: 1 });
         app.world_mut().write_message(SetPaletteColorRequested {
             index: 1,
             color: BLUE,
         });
-        app.world_mut().write_message(PaintPixelRequested { x: 0, y: 0 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 0, y: 0 });
         app.update();
 
         assert_eq!(
@@ -710,7 +722,11 @@ mod tests {
         app.update();
 
         let palette = app.world().resource::<Palette>();
-        assert_eq!(palette.len(), 1, "there must always be something to draw with");
+        assert_eq!(
+            palette.len(),
+            1,
+            "there must always be something to draw with"
+        );
         assert_eq!(palette.selected_color(), RED);
         assert!(!app.world().resource::<AtlasDocument>().unsaved);
     }
@@ -791,7 +807,8 @@ mod tests {
     fn moving_a_colour_leaves_the_pixels_alone() {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
-        app.world_mut().write_message(PaintPixelRequested { x: 0, y: 0 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 0, y: 0 });
         app.update();
         let revision_after_paint = app.world().resource::<AtlasDocument>().revision;
 
@@ -800,7 +817,11 @@ mod tests {
         app.update();
 
         let document = app.world().resource::<AtlasDocument>();
-        assert_eq!(document.get_pixel_at(0, 0), RED, "the painted pixel keeps its colour");
+        assert_eq!(
+            document.get_pixel_at(0, 0),
+            RED,
+            "the painted pixel keeps its colour"
+        );
         assert_eq!(document.revision, revision_after_paint);
     }
 
@@ -1035,10 +1056,7 @@ mod tests {
             .write_message(RemoveRampRequested { index: 42 });
         app.update();
 
-        assert_eq!(
-            app.world().resource::<OklabRamps>().ramps,
-            before.ramps
-        );
+        assert_eq!(app.world().resource::<OklabRamps>().ramps, before.ramps);
     }
 
     /// The whole point of generating into `Palette`: painting does not know or
@@ -1047,8 +1065,10 @@ mod tests {
     fn a_generated_colour_paints_like_any_other() {
         let mut app = test_app();
         app.world_mut().write_message(TogglePaletteModeRequested);
-        app.world_mut().write_message(SelectColorRequested { index: 4 });
-        app.world_mut().write_message(PaintPixelRequested { x: 1, y: 1 });
+        app.world_mut()
+            .write_message(SelectColorRequested { index: 4 });
+        app.world_mut()
+            .write_message(PaintPixelRequested { x: 1, y: 1 });
         app.update();
 
         let expected = app.world().resource::<OklabRamps>().colors()[4];
@@ -1063,7 +1083,8 @@ mod tests {
     fn an_invalid_selection_leaves_the_draw_colour_alone() {
         let mut app = test_app();
         app.world_mut().resource_mut::<Palette>().select(1);
-        app.world_mut().write_message(SelectColorRequested { index: 42 });
+        app.world_mut()
+            .write_message(SelectColorRequested { index: 42 });
         app.update();
 
         assert_eq!(app.world().resource::<Palette>().selected, 1);

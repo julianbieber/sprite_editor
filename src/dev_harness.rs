@@ -420,7 +420,9 @@ fn capture_and_exit(
     }
 
     // The capture is asynchronous; the observer writes the file when it lands.
-    let written = std::fs::metadata(&path).map(|m| m.len() > 0).unwrap_or(false);
+    let written = std::fs::metadata(&path)
+        .map(|m| m.len() > 0)
+        .unwrap_or(false);
     if written {
         info!("dev harness: captured {}", path.display());
         exit.write(AppExit::Success);
@@ -518,9 +520,11 @@ mod tests {
 
     #[test]
     fn a_colour_without_a_valid_hex_string_is_skipped() {
-        assert_eq!(parse_script("color; color zzz; select 1"), vec![DevStep::Select(1)]);
+        assert_eq!(
+            parse_script("color; color zzz; select 1"),
+            vec![DevStep::Select(1)]
+        );
     }
-
 
     #[test]
     fn whitespace_and_empty_segments_are_tolerated() {
