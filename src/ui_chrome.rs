@@ -1,5 +1,7 @@
 //! The bevy_ui chrome: the Feathers palette sidebar and the status strip.
 //!
+//! The sidebar opens with the button that exports every tile as its own file.
+//!
 //! Swatch colours live in the Feathers `UiTheme` as one token per palette index,
 //! generated from the *loaded* palette — so the sidebar shows the colours the
 //! document actually has, with no second hardcoded list. That is also why the
@@ -62,6 +64,7 @@ use crate::document::{
     RemovePaletteColorRequested, RemoveRampRequested, SelectColorRequested,
     SetPaletteColorRequested, SetRampRequested, TogglePaletteModeRequested,
 };
+use crate::file_io::ExportTilesRequested;
 use crate::oklab::{OklabAxis, OklabRamp, OklabRamps, RampField};
 use crate::palette::{Palette, PaletteMode};
 
@@ -394,8 +397,24 @@ fn build_chrome(
         ))
         .id();
 
-    // First child, so the mode is the first thing in the sidebar and the switch
-    // is where you look for it.
+    let export_bar = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            ChildOf(sidebar),
+        ))
+        .id();
+    commands
+        .spawn_scene(editor_button(
+            "export tiles",
+            ButtonVariant::Normal,
+            on_export_clicked,
+        ))
+        .insert(ChildOf(export_bar));
+
     let mode_bar = commands
         .spawn((
             Node {
@@ -716,6 +735,10 @@ fn on_move_right_clicked(
         from: palette.selected,
         to: (palette.selected + 1).min(palette.len().saturating_sub(1)),
     });
+}
+
+fn on_export_clicked(_activate: On<Activate>, mut requests: MessageWriter<ExportTilesRequested>) {
+    requests.write(ExportTilesRequested);
 }
 
 fn on_add_clicked(_activate: On<Activate>, mut requests: MessageWriter<AddPaletteColorRequested>) {

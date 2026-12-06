@@ -3,6 +3,9 @@
 //! The PNG *is* the atlas: same dimensions, same pixel order. The sidecar
 //! carries what the image cannot — tile size, tile counts, and the palette.
 //!
+//! Exporting writes each tile column as a PNG of its own beside the atlas,
+//! named after the tile, without touching the atlas or its sidecar.
+//!
 //! "The palette" is both of the ways of specifying one. `palette` is whichever
 //! was live, so `selected_index` always indexes something that exists; the
 //! `generated` block carries the Oklab ramps and, when they were in charge, the
@@ -29,6 +32,10 @@ use crate::palette::{Palette, PaletteData, PaletteMode};
 /// Write the document back to its path.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SaveRequested;
+
+/// Write every tile as its own PNG beside the document.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct ExportTilesRequested;
 
 // ============================================================================
 // ERRORS
@@ -114,6 +121,10 @@ pub struct AtlasMetadata {
     pub palette: PaletteData,
     #[serde(default)]
     pub generated: Option<GeneratedPaletteData>,
+    /// One per tile column; empty is unnamed. A sidecar without the field loads
+    /// with every tile unnamed.
+    #[serde(default)]
+    pub tile_names: Vec<String>,
 }
 
 fn default_version() -> String {
@@ -137,6 +148,7 @@ impl AtlasMetadata {
                 ramps: ramps.ramps.clone(),
                 stashed_palette: mode.stashed().map(Palette::to_data),
             }),
+            tile_names: document.tile_names.clone(),
         }
     }
 
@@ -301,9 +313,12 @@ pub fn load_project(base: &Path, fallback_tile_size: u32) -> Result<LoadedProjec
     }
 
     let pixels = AtlasDocument::pixels_from_rgba8(decoded.as_raw());
-    let document =
+    let mut document =
         AtlasDocument::from_pixels(tile_size, width / tile_size, height / tile_size, pixels)
             .map_err(FileError::InvalidFormat)?;
+    if let Some(metadata) = metadata.as_ref() {
+        document.set_tile_names(metadata.tile_names.clone());
+    }
 
     let (palette, mode, ramps) = restore_palettes(metadata.as_ref());
 
@@ -315,6 +330,74 @@ pub fn load_project(base: &Path, fallback_tile_size: u32) -> Result<LoadedProjec
     })
 }
 
+/// The file stem each tile exports under, in column order.
+///
+/// A name is reduced to letters, digits, `-` and `_` (anything else becomes
+/// `_`). An unnamed tile, or one whose name reduces to nothing, takes its
+/// column index. A stem already taken by an earlier tile gets `-2`, `-3`, … —
+/// whichever is first free.
+pub fn tile_file_stems(names: &[String]) -> Vec<String> {
+    let mut taken = std::collections::HashSet::new();
+    names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let cleaned: String = name
+                .trim()
+                .chars()
+                .map(|c| match c {
+                    c if c.is_alphanumeric() || c == '-' || c == '_' => c,
+                    _ => '_',
+                })
+                .collect();
+            let stem = match cleaned.trim_matches('_') {
+                "" => index.to_string(),
+                _ => cleaned,
+            };
+            let unique = (1..)
+                .map(|n| match n {
+                    1 => stem.clone(),
+                    n => format!("{stem}-{n}"),
+                })
+                .find(|candidate| !taken.contains(candidate))
+                .expect("an unbounded range always finds a free suffix");
+            taken.insert(unique.clone());
+            unique
+        })
+        .collect()
+}
+
+/// Where each tile of the document at `base` exports to:
+/// `<base>-<stem>.png`, beside the atlas, in column order.
+pub fn tile_export_paths(document: &AtlasDocument, base: &Path) -> Vec<PathBuf> {
+    let prefix = base
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| UNTITLED_BASE.to_string());
+    tile_file_stems(&document.tile_names)
+        .into_iter()
+        .map(|stem| base.with_file_name(format!("{prefix}-{stem}.png")))
+        .collect()
+}
+
+/// Writes every tile column as a PNG of its own and returns the paths written.
+/// An existing file at one of those paths is overwritten.
+pub fn export_tiles(document: &AtlasDocument, base: &Path) -> Result<Vec<PathBuf>, FileError> {
+    let paths = tile_export_paths(document, base);
+    for (tile, path) in paths.iter().enumerate() {
+        let bytes = document
+            .tile_rgba8(tile as u32)
+            .ok_or_else(|| FileError::Image(format!("tile {tile} does not exist")))?;
+        let buffer =
+            image::RgbaImage::from_raw(document.tile_size, document.height_in_pixels(), bytes)
+                .ok_or_else(|| {
+                    FileError::Image("tile buffer does not match dimensions".to_string())
+                })?;
+        buffer.save(path)?;
+    }
+    Ok(paths)
+}
+
 // ============================================================================
 // PLUGIN
 // ============================================================================
@@ -324,8 +407,9 @@ pub struct AtlasIoPlugin;
 impl Plugin for AtlasIoPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SaveRequested>()
+            .add_message::<ExportTilesRequested>()
             .add_systems(Startup, load_document_at_startup.in_set(DocumentLoad))
-            .add_systems(Update, save_document_on_request);
+            .add_systems(Update, (save_document_on_request, export_tiles_on_request));
     }
 }
 
@@ -408,6 +492,30 @@ fn save_document_on_request(
             // Leave `unsaved` set so the status strip keeps warning.
             error!("could not save {}: {e}", base.display());
         }
+    }
+}
+
+fn export_tiles_on_request(
+    mut requests: MessageReader<ExportTilesRequested>,
+    document: Res<AtlasDocument>,
+    path: Res<DocumentPath>,
+) {
+    if requests.read().count() == 0 {
+        return;
+    }
+
+    let base = path
+        .base
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(UNTITLED_BASE));
+
+    match export_tiles(&document, &base) {
+        Ok(paths) => {
+            for written in &paths {
+                info!("exported {}", written.display());
+            }
+        }
+        Err(e) => error!("could not export the tiles of {}: {e}", base.display()),
     }
 }
 
@@ -835,5 +943,124 @@ mod tests {
 
         assert!(png_path(&base).exists());
         assert!(metadata_path(&base).exists());
+    }
+
+    fn names(raw: &[&str]) -> Vec<String> {
+        raw.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn tile_names_survive_a_save_and_load() {
+        let dir = tempdir().unwrap();
+        let base = dir.path().join("demo");
+
+        let mut document = AtlasDocument::with_dimensions(4, 3, 1);
+        document.set_tile_name(0, "grass");
+        document.set_tile_name(2, "water");
+
+        save_plain(&document, &Palette::new(), &base);
+        let loaded = load_project(&base, 8).unwrap();
+
+        assert_eq!(loaded.document.tile_names, names(&["grass", "", "water"]));
+    }
+
+    #[test]
+    fn a_sidecar_without_tile_names_loads_every_tile_unnamed() {
+        let dir = tempdir().unwrap();
+        let base = dir.path().join("demo");
+        save_plain(
+            &AtlasDocument::with_dimensions(4, 2, 1),
+            &Palette::new(),
+            &base,
+        );
+
+        let json = fs::read_to_string(metadata_path(&base)).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value.as_object_mut().unwrap().remove("tile_names");
+        fs::write(metadata_path(&base), value.to_string()).unwrap();
+
+        let loaded = load_project(&base, 8).unwrap();
+        assert_eq!(loaded.document.tile_names, names(&["", ""]));
+    }
+
+    #[test]
+    fn a_hand_edited_name_list_is_fitted_to_the_columns() {
+        let dir = tempdir().unwrap();
+        let base = dir.path().join("demo");
+        save_plain(
+            &AtlasDocument::with_dimensions(4, 2, 1),
+            &Palette::new(),
+            &base,
+        );
+
+        let json = fs::read_to_string(metadata_path(&base)).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value["tile_names"] = serde_json::json!(["a", "b", "c"]);
+        fs::write(metadata_path(&base), value.to_string()).unwrap();
+
+        let loaded = load_project(&base, 8).unwrap();
+        assert_eq!(loaded.document.tile_names, names(&["a", "b"]));
+    }
+
+    #[test]
+    fn an_unnamed_tile_exports_under_its_column_index() {
+        assert_eq!(
+            tile_file_stems(&names(&["grass", "", "  "])),
+            names(&["grass", "1", "2"])
+        );
+    }
+
+    #[test]
+    fn a_repeated_name_gets_a_numeric_suffix() {
+        assert_eq!(
+            tile_file_stems(&names(&["grass", "grass", "grass"])),
+            names(&["grass", "grass-2", "grass-3"])
+        );
+    }
+
+    #[test]
+    fn a_suffix_never_lands_on_a_name_already_taken() {
+        assert_eq!(
+            tile_file_stems(&names(&["a", "a-2", "a"])),
+            names(&["a", "a-2", "a-3"])
+        );
+    }
+
+    #[test]
+    fn a_name_is_reduced_to_a_safe_file_stem() {
+        assert_eq!(
+            tile_file_stems(&names(&["../wall top", "///", "rock_1"])),
+            names(&["___wall_top", "1", "rock_1"])
+        );
+    }
+
+    #[test]
+    fn export_writes_each_tile_beside_the_atlas() {
+        let dir = tempdir().unwrap();
+        let base = dir.path().join("demo");
+
+        let mut document = AtlasDocument::with_dimensions(2, 3, 1);
+        document.set_tile_name(0, "grass");
+        document.set_tile_name(2, "grass");
+        document.set_pixel_at(0, 0, RED);
+        document.set_pixel_at(5, 1, BLUE);
+
+        let written = export_tiles(&document, &base).unwrap();
+        assert_eq!(
+            written,
+            vec![
+                dir.path().join("demo-grass.png"),
+                dir.path().join("demo-1.png"),
+                dir.path().join("demo-grass-2.png"),
+            ]
+        );
+
+        let first = image::open(&written[0]).unwrap().to_rgba8();
+        assert_eq!(first.dimensions(), (2, 2));
+        assert_eq!(first.get_pixel(0, 0).0, [255, 0, 0, 255]);
+
+        let last = image::open(&written[2]).unwrap().to_rgba8();
+        assert_eq!(last.get_pixel(1, 1).0, [0, 0, 255, 255]);
+        assert_eq!(last.get_pixel(0, 0).0, [0, 0, 0, 0]);
     }
 }

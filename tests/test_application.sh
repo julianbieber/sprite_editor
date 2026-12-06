@@ -177,6 +177,32 @@ else
 fi
 
 echo
+echo "8. name the tiles, scroll, and export each one"
+EXP="$OUT/doc/export"
+rm -f "$EXP".png "$EXP".atlas.json "$EXP"-*.png
+./tests/shot.sh "$OUT/07-named-scrolled.png" \
+    "tile+3; select 3; paint 0,0; select 5; paint 9,1; name 0 grass; name 1 wall top; name 3 grass; save; export; scroll+1" \
+    -- "$EXP"
+
+for f in "$EXP-grass.png" "$EXP-wall_top.png" "$EXP-2.png" "$EXP-grass-2.png"; do
+    if [ -s "$f" ]; then
+        echo "   exported $f"
+    else
+        echo "   FAIL: $f was not exported" >&2
+        ls -1 "$OUT/doc" >&2
+        exit 1
+    fi
+done
+
+NAMES=$(tr -d ' \n' < "$EXP.atlas.json" | grep -o '"tile_names":\[[^]]*\]')
+if [ "$NAMES" = '"tile_names":["grass","walltop","","grass"]' ]; then
+    echo "   sidecar carries the four tile names"
+else
+    echo "   FAIL: sidecar tile names are $NAMES" >&2
+    exit 1
+fi
+
+echo
 echo "=========================================="
 echo "All checks passed"
 echo "=========================================="
@@ -185,6 +211,10 @@ echo "Screenshots in $OUT:"
 ls -1 "$OUT"/*.png
 echo
 echo "Look for:"
+echo "  07-named-scrolled.png"
+echo "                  — scrolled one tile right: the band above the canvas"
+echo "                    reads 'wall top', empty, 'grass' over tiles 1-3, and"
+echo "                    the blue pixel sits under 'wall top'."
 echo "  01-painted.png  — red marks in tile 0, blue in tile 1, orange tile"
 echo "                    boundaries, no '*' in the status strip (it saved)"
 echo "  02-scrolled.png — 8 tiles wide, scrolled 3 tiles right. The green"

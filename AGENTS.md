@@ -92,7 +92,9 @@ Per-plugin design specs (Mental Model Language) live in the notes repo, not here
   Oklab ramps plus — when they were in charge — the hand-edited palette they
   displaced. `generated` is optional and the version stays `1.0`: the field is
   purely additive, so files written before it still load and builds that predate
-  it still read files that have it.
+  it still read files that have it. `tile_names` is the same: one string per
+  tile column, empty for an unnamed tile, padded or cut to the column count on
+  load, and absent in older files (every tile unnamed).
 - **The ramps are the specification.** On load the generated palette is rebuilt
   from them rather than read back out of the stored colours, so hand-editing the
   JSON's ramps works. Values outside the editor's own limits are clamped on the
@@ -104,12 +106,18 @@ Per-plugin design specs (Mental Model Language) live in the notes repo, not here
 - **An image whose size is not a whole multiple of the tile size is rejected**
   rather than silently padded.
 - **Saving** with no path given writes `./untitled.png` + `./untitled.atlas.json`.
+- **Exporting** (`export tiles`, `Ctrl+E`) writes each tile column as its own
+  PNG beside the atlas, `<base>-<name>.png`, and touches neither the atlas nor
+  its sidecar. A name is reduced to letters, digits, `-` and `_`; an unnamed
+  tile exports as its column index (`<base>-3.png`); a name already used by an
+  earlier tile gets `-2`, `-3`, …. Existing files are overwritten.
 
 ### UI Layout
 
 ```
 +------------------+----------------------------------------------+
-|  [palette: list] |                                              |
+|  [export tiles]  | [name 0    ] [name 1    ] [name 2    ] ...   |
+|  [palette: list] +----------------------------------------------+
 |                  |   Atlas canvas                               |
 |  Palette         |   (own camera + viewport, scrolls            |
 |  swatches        |    horizontally, tile boundaries drawn)       |
@@ -129,9 +137,10 @@ Per-plugin design specs (Mental Model Language) live in the notes repo, not here
 The mode segment is `list`, or `oklab [ramp/count] AXIS from..to xSTEPS` — so a
 screenshot of a generated palette names the sweep that produced it.
 
-The canvas camera's `viewport` is fitted each frame to the region the sidebar and
-status strip leave free, so canvas world space is independent of the sidebar
-width.
+The canvas camera's `viewport` is fitted each frame to the region the sidebar,
+the name band and the status strip leave free, so canvas world space is
+independent of the sidebar width. The name band holds one text box per tile,
+each placed over its tile from `CanvasView`, so it scrolls with the atlas.
 
 ---
 
@@ -245,6 +254,9 @@ a screenshot proof that the real path works.
 | `Arrow Left` or `A` | Scroll one tile left |
 | `Arrow Right` or `D` | Scroll one tile right |
 | `Ctrl+S` | Save |
+| Type into the box above a tile | Name that tile; plain-key shortcuts are off while a box has focus |
+| `Enter` / `Escape` in a name box | Leave the box |
+| Mouse Left click (`export tiles`) or `Ctrl+E` | Write each tile as its own PNG |
 
 Removing a tile, undo and redo have no binding yet.
 
@@ -267,7 +279,7 @@ bevy_sprite_editor [PATH] [options]
 
 Script verbs: `select N`, `paint X,Y`, `tile+[N]`, `scroll+[N]`, `scroll-[N]`,
 `color #rrggbb[aa]`, `color+`, `color-`, `move-`, `move+`, `mode`, `axis L|a|b`,
-`ramp FIELD VALUE`, `ramp+`, `ramp-`, `save`, `wait [N]` — one step per frame,
+`ramp FIELD VALUE`, `ramp+`, `ramp-`, `name N TEXT`, `export`, `save`, `wait [N]` — one step per frame,
 semicolon separated. The `color`, `move`, `axis` and `ramp` verbs stand in for
 the sidebar's sliders and buttons, which no script can point at; they act on the
 selection (or the ramp it came from) and clamp at the ends the same way. A ramp

@@ -14,7 +14,7 @@ use bevy::camera::Viewport;
 use bevy::prelude::*;
 
 use crate::atlas::AtlasDocument;
-use crate::config::{SIDEBAR_WIDTH, STATUS_BAR_HEIGHT};
+use crate::config::{SIDEBAR_WIDTH, STATUS_BAR_HEIGHT, TILE_NAME_BAR_HEIGHT};
 
 // ============================================================================
 // REQUESTS
@@ -48,7 +48,7 @@ impl Default for CanvasView {
         Self {
             scroll_x: 0.0,
             pixel_scale: crate::config::DEFAULT_PIXEL_SCALE,
-            rect_min: Vec2::new(SIDEBAR_WIDTH, 0.0),
+            rect_min: Vec2::new(SIDEBAR_WIDTH, TILE_NAME_BAR_HEIGHT),
             rect_size: Vec2::new(640.0, 480.0),
         }
     }
@@ -93,6 +93,12 @@ impl CanvasView {
             return None;
         }
         Some((x.floor() as u32, y.floor() as u32))
+    }
+
+    /// Window-relative logical x of a tile column's left edge — where the
+    /// chrome lines anything up with that tile. Moves with the scroll.
+    pub fn tile_screen_left(&self, tile: u32, tile_size: u32) -> f32 {
+        self.rect_min.x - self.scroll_x + (tile * tile_size) as f32 * self.pixel_scale
     }
 
     /// Whether a window-relative logical cursor position is over the canvas.
@@ -155,14 +161,14 @@ fn fit_canvas_camera(
     };
 
     let width = window.width() - SIDEBAR_WIDTH;
-    let height = window.height() - STATUS_BAR_HEIGHT;
+    let height = window.height() - STATUS_BAR_HEIGHT - TILE_NAME_BAR_HEIGHT;
     // A window too small to hold the chrome keeps the previous viewport rather
     // than getting a degenerate one.
     if width < 1.0 || height < 1.0 {
         return;
     }
 
-    let rect_min = Vec2::new(SIDEBAR_WIDTH, 0.0);
+    let rect_min = Vec2::new(SIDEBAR_WIDTH, TILE_NAME_BAR_HEIGHT);
     let rect_size = Vec2::new(width, height);
     if view.rect_min != rect_min || view.rect_size != rect_size {
         view.rect_min = rect_min;
@@ -397,5 +403,16 @@ mod tests {
         }
         app.update();
         assert_eq!(app.world().resource::<CanvasView>().scroll_x, 0.0);
+    }
+
+    #[test]
+    fn a_tiles_screen_left_is_where_its_first_pixel_is_drawn() {
+        let mut view = view();
+        view.scroll_x = 48.0;
+        for tile in 0..4 {
+            let world = view.pixel_world_min(tile * 8, 0);
+            let screen_x = view.rect_min.x + world.x + view.rect_size.x / 2.0;
+            assert_eq!(view.tile_screen_left(tile, 8), screen_x);
+        }
     }
 }
