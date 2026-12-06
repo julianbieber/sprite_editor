@@ -38,6 +38,12 @@ pub const SIDEBAR_WIDTH: f32 = 200.0;
 /// Height of the status strip at the bottom, in logical pixels.
 pub const STATUS_BAR_HEIGHT: f32 = 28.0;
 
+/// Height of the band above the canvas that holds one name box per tile.
+pub const TILE_NAME_BAR_HEIGHT: f32 = 32.0;
+
+/// Gap between neighbouring name boxes, so each reads as its own tile's.
+pub const TILE_NAME_GAP: f32 = 4.0;
+
 pub const SWATCH_SIZE: f32 = 44.0;
 pub const SWATCH_GAP: f32 = 6.0;
 pub const SWATCH_BORDER: f32 = 2.0;

@@ -17,6 +17,9 @@
 //! `mode`, `axis`, `ramp`, `ramp+` and `ramp-` do the same for the generated
 //! palette's editor, against the ramp the selection came from.
 //!
+//! `name N TEXT` stands in for typing into the box above tile `N`, and
+//! `export` for the export button.
+//!
 //! The window manager may resize the window a frame or two after it opens, which
 //! changes the canvas rect. `warmup_frames` waits that out before the first step,
 //! and `settle_frames` waits for the last edit to reach the screen before the
@@ -36,9 +39,9 @@ use crate::config::{hex_to_color, NEW_PALETTE_COLOR};
 use crate::document::{
     AddPaletteColorRequested, AddRampRequested, AddTileRequested, MovePaletteColorRequested,
     PaintPixelRequested, RemovePaletteColorRequested, RemoveRampRequested, SelectColorRequested,
-    SetPaletteColorRequested, SetRampRequested, TogglePaletteModeRequested,
+    SetPaletteColorRequested, SetRampRequested, SetTileNameRequested, TogglePaletteModeRequested,
 };
-use crate::file_io::SaveRequested;
+use crate::file_io::{ExportTilesRequested, SaveRequested};
 use crate::oklab::{OklabAxis, OklabRamp, OklabRamps, RampField};
 
 /// How long to wait for a capture before giving up.
@@ -50,7 +53,7 @@ const SCREENSHOT_TIMEOUT_FRAMES: u32 = 600;
 
 /// One scripted action. Each runs on its own frame.
 // No `Eq`: `SetColor` carries f32 channels.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DevStep {
     Select(usize),
     Paint(u32, u32),
@@ -76,6 +79,10 @@ pub enum DevStep {
     AddRamp,
     /// Drop the edited ramp, as its `-` button does.
     RemoveRamp,
+    /// Name a tile column, as typing into the box above it does.
+    NameTile(u32, String),
+    /// Write each tile as its own PNG, as the export button does.
+    Export,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -173,10 +180,25 @@ fn parse_step(part: &str) -> Option<DevStep> {
             }
         },
         "ramp" => parse_ramp_field(argument),
+        "name" => parse_tile_name(argument),
+        "export" => Some(DevStep::Export),
         "save" => Some(DevStep::Save),
         "wait" => Some(DevStep::Wait(count_or(argument, 1))),
         other => {
             warn!("script: ignoring unknown verb {other:?}");
+            None
+        }
+    }
+}
+
+fn parse_tile_name(argument: &str) -> Option<DevStep> {
+    let (tile, name) = argument
+        .split_once(char::is_whitespace)
+        .unwrap_or((argument, ""));
+    match tile.parse() {
+        Ok(tile) => Some(DevStep::NameTile(tile, name.trim().to_string())),
+        Err(_) => {
+            warn!("script: `name` needs a tile index and a name, got {argument:?}");
             None
         }
     }
@@ -280,7 +302,11 @@ fn run_dev_script(
     mut toggle_mode: MessageWriter<TogglePaletteModeRequested>,
     mut set_ramp: MessageWriter<SetRampRequested>,
     mut add_ramp: MessageWriter<AddRampRequested>,
-    mut remove_ramp: MessageWriter<RemoveRampRequested>,
+    (mut remove_ramp, mut name_tile, mut export): (
+        MessageWriter<RemoveRampRequested>,
+        MessageWriter<SetTileNameRequested>,
+        MessageWriter<ExportTilesRequested>,
+    ),
 ) {
     if !script.enabled {
         return;
@@ -295,7 +321,7 @@ fn run_dev_script(
         return;
     }
 
-    let Some(step) = script.steps.get(script.cursor).copied() else {
+    let Some(step) = script.steps.get(script.cursor).cloned() else {
         return;
     };
     script.cursor += 1;
@@ -373,6 +399,12 @@ fn run_dev_script(
                     ramp: field.apply(ramp, value),
                 });
             }
+        }
+        DevStep::NameTile(tile, name) => {
+            name_tile.write(SetTileNameRequested { tile, name });
+        }
+        DevStep::Export => {
+            export.write(ExportTilesRequested);
         }
     }
 }
@@ -575,6 +607,8 @@ mod tests {
             .add_message::<SetRampRequested>()
             .add_message::<AddRampRequested>()
             .add_message::<RemoveRampRequested>()
+            .add_message::<SetTileNameRequested>()
+            .add_message::<ExportTilesRequested>()
     }
 
     /// The harness must emit the same requests real input does, one per frame.
@@ -676,5 +710,25 @@ mod tests {
             0
         );
         assert_eq!(app.world().resource::<DevScript>().cursor, 0);
+    }
+
+    #[test]
+    fn the_tile_naming_and_export_verbs_parse() {
+        assert_eq!(
+            parse_script("name 2 wall top; name 0; export"),
+            vec![
+                DevStep::NameTile(2, "wall top".to_string()),
+                DevStep::NameTile(0, String::new()),
+                DevStep::Export,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_without_a_tile_index_is_skipped() {
+        assert_eq!(
+            parse_script("name grass; select 1"),
+            vec![DevStep::Select(1)]
+        );
     }
 }

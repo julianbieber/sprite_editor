@@ -11,7 +11,7 @@ at the keyboard.
 ```
 
 That runs `cargo check --all-targets`, `cargo test`, `cargo build --release`, and
-then four real scripted runs of the editor:
+then five real scripted runs of the editor:
 
 1. **Workflow run** — paints in tile 0, adds a tile, paints in tile 1 with a
    second colour, and saves. Asserts that both `workflow.png` and
@@ -26,12 +26,14 @@ then four real scripted runs of the editor:
    carries all 28 generated colours, the 4 ramps behind them and the 17
    hand-edited ones parked behind those — then re-saves the reopened document
    and diffs the two sidecars, which must be byte for byte identical.
+5. **Export run** — names three of four tiles (two alike), saves, exports and
+   scrolls. Asserts the four exported files and the sidecar's `tile_names`.
 
 Screenshots land in `target/screenshots/`. Individually:
 
 ```bash
 cargo check --all-targets
-cargo test                           # 176 unit tests
+cargo test                           # 201 unit tests
 cargo test a_wide_atlas              # one test
 cargo build --release
 ```
@@ -98,6 +100,8 @@ Anything after `--` goes to the editor verbatim. Script verbs:
 | `ramp FIELD VALUE` | Set one of the edited ramp's numbers (`L`, `a`, `b`, `from`, `to`, `steps`) |
 | `ramp+` / `ramp-` | Duplicate the edited ramp and select it / drop it |
 | `save` | Save to the current path |
+| `name N TEXT` | Name tile N, as typing into its box does (no TEXT unnames it) |
+| `export` | Write each tile as its own PNG, as `export tiles` does |
 | `wait [N]` | Idle for N frames |
 
 One step per frame, so the same script always yields the same image for a build.
@@ -183,6 +187,11 @@ Expected:
 | `Arrow Right` / `D` | Scrolls one tile right, if the atlas is wider than the canvas |
 | `Arrow Left` / `A` | Scrolls back, stopping at the left edge |
 | `Ctrl+S` | Logs the path; `*` clears |
+| Click the box above a tile and type a name | The name appears; `*` appears; Space, `A`, `D` and `M` type letters instead of acting |
+| `Enter`, then `D` | The box lets go; `D` scrolls again |
+| Scroll with names set | Each box stays over its own tile |
+| `Ctrl+S`, reopen | The names come back over the same tiles |
+| Click `export tiles` (or `Ctrl+E`) | One `<file>-<name>.png` per tile beside the atlas, logged; unnamed tiles as `<file>-<index>.png`, repeated names as `-2`, `-3` |
 | Resize the window | The canvas region refits; the sidebar and strip stay put |
 
 Then the generated palette:
@@ -228,8 +237,12 @@ offset is pinned at 0. Add several tiles first.
 
 ## Last Validated
 
-- Date: 2026-07-27
-- 176 unit tests passing; `./tests/test_application.sh` green
+- Date: 2026-12-06
+- 201 unit tests passing; `./tests/test_application.sh` green
+- Verified on X11 for tile names: typing into a name box with real key events
+  (`xdotool`) names the tile and leaves Space, `A` and `D` inert; `Ctrl+S` from
+  inside the box saves the name; reopening and scrolling keeps each box over its
+  tile; `export` writes one PNG per tile with the right pixels
 - Verified visually on X11 with an AMD Radeon 780M (radv): open, save, reopen,
   select, paint, add tile, scroll, tile boundaries, recolour an entry via the
   `color` verb, add and remove entries, reorder one with `move-`; the generated

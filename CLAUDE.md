@@ -10,7 +10,8 @@ edited pixel by pixel with a colour palette. Single binary crate, no workspace.
 The supported workflow is: open a file from a CLI argument, select a palette
 colour, click to paint pixels, edit the palette (as a hand-edited list, or as a
 set of generated Oklab ramps — a button switches), add tiles on the right, scroll
-a wide atlas, save.
+a wide atlas, name each tile in the box above it, save, and export every tile as
+its own `<base>-<name>.png`.
 **Undo/redo is deliberately not wired up** — `src/history.rs` is tested and
 compiles but nothing calls it (`#[allow(dead_code)]` on the module declaration).
 Note that palette edits are therefore not recorded into it either. Zoom and a
@@ -26,7 +27,7 @@ sheet; both are kept current, but `src/` wins if they disagree.
 
 ```bash
 cargo check --all-targets        # fast feedback
-cargo test                       # 176 unit tests, in #[cfg(test)] mods inside src/*.rs
+cargo test                       # 201 unit tests, in #[cfg(test)] mods inside src/*.rs
 cargo test a_wide_atlas          # single test by name
 cargo test palette::             # one module
 cargo run -- art/demo            # open art/demo.png + art/demo.atlas.json
@@ -50,7 +51,7 @@ editor screenshots itself:
 then `Read` the PNG. Script verbs: `select N`, `paint X,Y`, `tile+[N]`,
 `scroll+[N]`, `scroll-[N]`, `color #rrggbb[aa]`, `color+`, `color-`, `move-`,
 `move+`, `mode`, `axis L|a|b`, `ramp FIELD VALUE`, `ramp+`, `ramp-`, `save`,
-`wait [N]`; one step per frame. The `color`, `move`, `axis` and `ramp` verbs
+`name N TEXT`, `export`, `wait [N]`; one step per frame. The `color`, `move`, `axis` and `ramp` verbs
 stand in for the sidebar's sliders and buttons — a script has no pointer to drag
 with — and act on the selected entry (or the ramp it came from), clamping at the
 ends exactly as those widgets do. A ramp `FIELD` is `L`, `a`, `b`, `from`, `to`
@@ -69,7 +70,7 @@ Read values off it rather than guessing.
 
 ## Architecture
 
-Seven plugins, composed in `main.rs`. Two rules explain most of the layout:
+Eight plugins, composed in `main.rs`. Two rules explain most of the layout:
 
 **1. Input never mutates state.** `input.rs` and `dev_harness.rs` only emit
 request messages (`PaintPixelRequested`, `SelectColorRequested`,
@@ -77,7 +78,8 @@ request messages (`PaintPixelRequested`, `SelectColorRequested`,
 `SetPaletteColorRequested`, `AddPaletteColorRequested`,
 `RemovePaletteColorRequested`, `MovePaletteColorRequested`,
 `TogglePaletteModeRequested`, `SetRampRequested`, `AddRampRequested`,
-`RemoveRampRequested`); `document.rs` and
+`RemoveRampRequested`, `SetTileNameRequested`, `ExportTilesRequested`);
+`document.rs` and
 `file_io.rs` are the only places that apply them. This is what makes the
 screenshot harness trustworthy — it drives the same messages a human does, so a
 passing screenshot cannot hide broken interaction. If you add an interaction, add
@@ -90,14 +92,15 @@ screen and atlas space. Everything else asks it.
 |---|---|
 | `main.rs` | plugin + startup order, the two cameras, `CanvasCamera`/`UiCamera` markers |
 | `cli.rs` | argv → `LaunchOptions` (hand-rolled; no clap) |
-| `atlas.rs` | `AtlasDocument` — the pixel grid |
+| `atlas.rs` | `AtlasDocument` — the pixel grid and one name per tile column |
 | `palette.rs` | `Palette` and `PaletteMode`, plus `ColorData`/`PaletteData` serde mirrors |
 | `oklab.rs` | `OklabRamp`/`OklabRamps`/`RampField` — the generated palette, and the gamut fit |
 | `document.rs` | request messages and the systems that apply them; `DocumentPath` |
-| `file_io.rs` | PNG + JSON codec (both palette specifications), startup load, save on request |
+| `file_io.rs` | PNG + JSON codec (both palette specifications, tile names), startup load, save and per-tile export on request |
 | `canvas_view.rs` | camera viewport fitting, scroll offset, cursor → pixel |
 | `canvas_render.rs` | the atlas texture, sprite placement, tile grid |
-| `ui_chrome.rs` | Feathers palette sidebar (mode button, swatches, both editors) and status strip |
+| `ui_chrome.rs` | Feathers palette sidebar (export button, mode button, swatches, both editors) and status strip |
+| `tile_labels.rs` | the name band: one Feathers text input per tile, placed and scrolled from `CanvasView` |
 | `input.rs` | keys and mouse → requests |
 | `dev_harness.rs` | script → requests → screenshot → exit |
 | `history.rs` | undo/redo. Compiles, tested, **unwired** |
@@ -269,9 +272,7 @@ observer silently never fires.
 
 ## Conventions
 
-- Module layout is uniform: `//!` docs, `// ===` banner comments separating
-  Data Structures / Constructors / Systems / Tests, then `#[cfg(test)] mod tests`
-  at the bottom. Follow it.
+- Every module opens with `//!` docs and ends with `#[cfg(test)] mod tests`.
 - `config.rs` is the only home for constants and colours. Everything in it is
   used; `#[allow(dead_code)]` marks the few items that exist only for `history`
   or the tests, each with a reason. Keep it that way rather than adding a
@@ -309,6 +310,9 @@ observer silently never fires.
 | `Arrow Left` / `A` | Scroll one tile left |
 | `Arrow Right` / `D` | Scroll one tile right |
 | `Ctrl+S` | Save (to the CLI path, else `./untitled.png`) |
+| Type into the box above a tile | Name that tile; plain-key shortcuts are off while a box has focus |
+| `Enter` / `Escape` in a name box | Leave the box |
+| Click `export tiles` / `Ctrl+E` | Write each tile as `<base>-<name>.png` beside the atlas |
 
 Dragging emits at most one paint per pixel entered, and a whole drag is one
 `revision` bump per frame.

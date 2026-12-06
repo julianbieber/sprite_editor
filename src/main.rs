@@ -6,7 +6,7 @@
 //!
 //! ## Assembly
 //!
-//! Seven plugins, each specced in
+//! Eight plugins, each specced in
 //! `~/fun_repos/hobby-mimisbrunnr/notes/bevy_sprite_editor/initial_editor/fixup/`:
 //!
 //! - [`document`] — `AtlasDocument` + `Palette`, the only mutable state
@@ -14,6 +14,7 @@
 //! - [`canvas_view`] — camera viewport, scroll, cursor → pixel
 //! - [`canvas_render`] — the atlas texture and the tile grid
 //! - [`ui_chrome`] — Feathers palette sidebar and status strip
+//! - [`tile_labels`] — the name box above each tile
 //! - [`input`] — keys and mouse to edit requests
 //! - [`dev_harness`] — scripted actions and screenshots
 //!
@@ -38,6 +39,7 @@ mod history;
 mod input;
 mod oklab;
 mod palette;
+mod tile_labels;
 mod ui_chrome;
 
 use crate::canvas_render::CanvasRenderPlugin;
@@ -49,6 +51,7 @@ use crate::dev_harness::DevHarnessPlugin;
 use crate::document::{seed_document, DocumentStatePlugin};
 use crate::file_io::{AtlasIoPlugin, DocumentLoad};
 use crate::input::EditorInputPlugin;
+use crate::tile_labels::TileLabelsPlugin;
 use crate::ui_chrome::{ChromeBuild, UiChromePlugin};
 
 // ============================================================================
@@ -100,6 +103,7 @@ fn main() {
             CanvasViewPlugin,
             CanvasRenderPlugin,
             UiChromePlugin,
+            TileLabelsPlugin,
             EditorInputPlugin,
             DevHarnessPlugin,
         ))

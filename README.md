@@ -36,6 +36,8 @@ bevy_sprite_editor --help              # all flags
 | `Space` | Add a tile on the right |
 | `←` `→` / `A` `D` | Scroll one tile |
 | `Ctrl+S` | Save |
+| Type into the box above a tile | Name that tile |
+| Click `export tiles` / `Ctrl+E` | Write each tile as `<file>-<name>.png` beside the atlas |
 
 There is no undo yet.
 

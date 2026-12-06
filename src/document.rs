@@ -68,6 +68,13 @@ pub struct MovePaletteColorRequested {
     pub to: usize,
 }
 
+/// An empty name makes the tile unnamed again.
+#[derive(Message, Debug, Clone)]
+pub struct SetTileNameRequested {
+    pub tile: u32,
+    pub name: String,
+}
+
 /// Swap which of the two palette specifications is in charge.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct TogglePaletteModeRequested;
@@ -140,6 +147,7 @@ impl Plugin for DocumentStatePlugin {
             .add_message::<SetRampRequested>()
             .add_message::<AddRampRequested>()
             .add_message::<RemoveRampRequested>()
+            .add_message::<SetTileNameRequested>()
             .add_systems(
                 Update,
                 // Chained, not merely grouped: painting reads the palette the
@@ -156,6 +164,7 @@ impl Plugin for DocumentStatePlugin {
                     apply_palette_edits,
                     apply_paint_requests,
                     apply_add_tile,
+                    apply_tile_names,
                 )
                     .chain()
                     .in_set(DocumentEdit),
@@ -458,6 +467,27 @@ fn apply_add_tile(
 
     if added > 0 {
         document.touch();
+    }
+}
+
+fn apply_tile_names(
+    mut requests: MessageReader<SetTileNameRequested>,
+    mut document: ResMut<AtlasDocument>,
+) {
+    let mut changed = false;
+    for request in requests.read() {
+        if request.tile >= document.width_in_tiles {
+            warn!(
+                "ignoring a name for tile {} — there are {}",
+                request.tile, document.width_in_tiles
+            );
+            continue;
+        }
+        changed |= document.set_tile_name(request.tile, &request.name);
+    }
+
+    if changed {
+        document.mark_unsaved();
     }
 }
 
@@ -1088,5 +1118,49 @@ mod tests {
         app.update();
 
         assert_eq!(app.world().resource::<Palette>().selected, 1);
+    }
+
+    #[test]
+    fn naming_a_tile_dirties_the_document_without_a_texture_upload() {
+        let mut app = test_app();
+        app.world_mut().write_message(SetTileNameRequested {
+            tile: 0,
+            name: "grass".to_string(),
+        });
+        app.update();
+
+        let document = app.world().resource::<AtlasDocument>();
+        assert_eq!(document.tile_names, vec!["grass".to_string()]);
+        assert!(document.unsaved);
+        assert_eq!(document.revision, 0);
+    }
+
+    #[test]
+    fn renaming_a_tile_to_its_own_name_is_not_an_edit() {
+        let mut app = test_app();
+        app.world_mut()
+            .resource_mut::<AtlasDocument>()
+            .set_tile_name(0, "grass");
+        app.world_mut().write_message(SetTileNameRequested {
+            tile: 0,
+            name: "grass".to_string(),
+        });
+        app.update();
+
+        assert!(!app.world().resource::<AtlasDocument>().unsaved);
+    }
+
+    #[test]
+    fn a_name_for_a_missing_tile_is_ignored() {
+        let mut app = test_app();
+        app.world_mut().write_message(SetTileNameRequested {
+            tile: 4,
+            name: "nowhere".to_string(),
+        });
+        app.update();
+
+        let document = app.world().resource::<AtlasDocument>();
+        assert_eq!(document.tile_names, vec![String::new()]);
+        assert!(!document.unsaved);
     }
 }

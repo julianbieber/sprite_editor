@@ -61,12 +61,13 @@ bevy_sprite_editor [PATH] [options]
   --settle-frames N     frames to wait before capturing (default 30)
   --help                print this and exit
 
-Keys: left click paints, Space adds a tile, Left/Right or A/D scroll, Ctrl+S saves.
+Keys: left click paints, Space adds a tile, Left/Right or A/D scroll, Ctrl+S saves,
+Ctrl+E exports each tile as <PATH>-<name>.png. Type a tile's name into the box above it.
 The sidebar's RGBA sliders recolour the selected entry; < > move it, + and -
 add and drop one.
 Script verbs: select N | paint X,Y | tile+[N] | scroll+[N] | scroll-[N]
               color #rrggbb[aa] | color+ | color- | move- | move+
-              save | wait [N]";
+              name N TEXT | export | save | wait [N]";
 
 /// Parses argv. Unknown flags and unparsable numbers warn and are ignored rather
 /// than aborting — the editor should still open.

@@ -1,11 +1,13 @@
 //! Raw input to edit requests. This module never touches document state — that
 //! separation is what lets the dev harness exercise the same path.
 
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
+use bevy::text::EditableText;
 
 use crate::canvas_view::{HoveredPixel, ScrollRequested};
 use crate::document::{AddTileRequested, PaintPixelRequested, TogglePaletteModeRequested};
-use crate::file_io::SaveRequested;
+use crate::file_io::{ExportTilesRequested, SaveRequested};
 
 // ============================================================================
 // RESOURCES
@@ -73,13 +75,32 @@ fn paint_on_click(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn keyboard_commands(
     keys: Res<ButtonInput<KeyCode>>,
+    focus: Option<Res<InputFocus>>,
+    text_inputs: Query<(), With<EditableText>>,
     mut add_tile: MessageWriter<AddTileRequested>,
     mut scroll: MessageWriter<ScrollRequested>,
     mut save: MessageWriter<SaveRequested>,
+    mut export: MessageWriter<ExportTilesRequested>,
     mut palette_mode: MessageWriter<TogglePaletteModeRequested>,
 ) {
+    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    if ctrl && keys.just_pressed(KeyCode::KeyS) {
+        save.write(SaveRequested);
+    }
+    if ctrl && keys.just_pressed(KeyCode::KeyE) {
+        export.write(ExportTilesRequested);
+    }
+
+    let typing = focus
+        .and_then(|focus| focus.get())
+        .is_some_and(|entity| text_inputs.contains(entity));
+    if typing {
+        return;
+    }
+
     if keys.just_pressed(KeyCode::Space) {
         add_tile.write(AddTileRequested { tiles: 1 });
     }
@@ -94,11 +115,6 @@ fn keyboard_commands(
     }
     if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD) {
         scroll.write(ScrollRequested { tiles: 1 });
-    }
-
-    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
-    if ctrl && keys.just_pressed(KeyCode::KeyS) {
-        save.write(SaveRequested);
     }
 }
 
@@ -121,6 +137,7 @@ mod tests {
         tiles: Vec<u32>,
         scrolls: Vec<i32>,
         saves: usize,
+        exports: usize,
         mode_toggles: usize,
     }
 
@@ -129,6 +146,7 @@ mod tests {
         mut tiles: MessageReader<AddTileRequested>,
         mut scrolls: MessageReader<ScrollRequested>,
         mut saves: MessageReader<SaveRequested>,
+        mut exports: MessageReader<ExportTilesRequested>,
         mut modes: MessageReader<TogglePaletteModeRequested>,
         mut recorded: ResMut<Recorded>,
     ) {
@@ -140,6 +158,7 @@ mod tests {
         let seen: Vec<i32> = scrolls.read().map(|m| m.tiles).collect();
         recorded.scrolls.extend(seen);
         recorded.saves += saves.read().count();
+        recorded.exports += exports.read().count();
     }
 
     fn test_app() -> App {
@@ -156,6 +175,7 @@ mod tests {
             .add_message::<AddTileRequested>()
             .add_message::<ScrollRequested>()
             .add_message::<SaveRequested>()
+            .add_message::<ExportTilesRequested>()
             .add_message::<TogglePaletteModeRequested>()
             .add_systems(Update, (paint_on_click, keyboard_commands, record).chain());
         app
@@ -314,5 +334,60 @@ mod tests {
         }
         app.update();
         assert_eq!(app.world().resource::<Recorded>().saves, 1);
+    }
+
+    fn press(app: &mut App, keys: &[KeyCode]) {
+        let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        for key in keys {
+            input.press(*key);
+        }
+    }
+
+    fn focus_a_text_input(app: &mut App) {
+        let input = app.world_mut().spawn(EditableText::default()).id();
+        app.insert_resource(InputFocus::from_entity(input));
+    }
+
+    #[test]
+    fn ctrl_e_exports_but_e_alone_does_not() {
+        let mut app = test_app();
+        press(&mut app, &[KeyCode::KeyE]);
+        app.update();
+        assert_eq!(app.world().resource::<Recorded>().exports, 0);
+
+        let mut app = test_app();
+        press(&mut app, &[KeyCode::ControlLeft, KeyCode::KeyE]);
+        app.update();
+        assert_eq!(app.world().resource::<Recorded>().exports, 1);
+    }
+
+    #[test]
+    fn typing_into_a_text_input_triggers_no_plain_key_shortcut() {
+        let mut app = test_app();
+        focus_a_text_input(&mut app);
+        press(
+            &mut app,
+            &[KeyCode::Space, KeyCode::KeyA, KeyCode::KeyD, KeyCode::KeyM],
+        );
+        app.update();
+
+        let recorded = app.world().resource::<Recorded>();
+        assert!(recorded.tiles.is_empty());
+        assert!(recorded.scrolls.is_empty());
+        assert_eq!(recorded.mode_toggles, 0);
+    }
+
+    #[test]
+    fn ctrl_shortcuts_still_work_while_typing() {
+        let mut app = test_app();
+        focus_a_text_input(&mut app);
+        press(
+            &mut app,
+            &[KeyCode::ControlLeft, KeyCode::KeyS, KeyCode::KeyE],
+        );
+        app.update();
+
+        let recorded = app.world().resource::<Recorded>();
+        assert_eq!((recorded.saves, recorded.exports), (1, 1));
     }
 }
