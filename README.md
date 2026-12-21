@@ -49,7 +49,8 @@ cargo run -- path/to/atlas
 ./tests/test_application.sh   # tests, release build and scripted screenshots
 ```
 
-`AGENTS.md` is the project spec, `VALIDATION.md` the manual test sheet.
+`AGENTS.md` is the project spec and the instructions for coding agents,
+`VALIDATION.md` the manual test sheet.
 
 ## License
 
